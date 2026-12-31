@@ -102,7 +102,20 @@ tbody tr:hover td:first-child{background:var(--azul-claro);}
 .loading{text-align:center;padding:60px;color:var(--gris);}
 .spinner{width:32px;height:32px;border:3px solid var(--gris-borde);border-top-color:var(--azul);border-radius:50%;animation:spin .8s linear infinite;margin:0 auto 12px;}
 @keyframes spin{to{transform:rotate(360deg);}}
+.pr-chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:8px;margin-bottom:12px;}
+.pr-chip{padding:7px 12px;border:2px solid var(--gris-borde);border-radius:20px;background:#fff;color:var(--gris);font-size:12px;font-weight:600;white-space:nowrap;cursor:pointer;}
+.pr-chip.on{background:var(--azul);border-color:var(--azul);color:#fff;}
+.pr-dos{display:grid;grid-template-columns:1fr 1fr;gap:0 16px;align-items:start;}
+.pr-dos>div{min-width:0;}
+.pr-fila{margin-bottom:11px;}
+.pr-txt{display:flex;justify-content:space-between;gap:8px;font-size:12px;margin-bottom:4px;}
+.pr-txt strong{color:var(--azul);white-space:nowrap;}
+.pr-riel{background:var(--azul-claro);border-radius:4px;height:9px;}
+.pr-riel div{background:var(--azul);border-radius:4px;height:9px;}
+.pr-torta-wrap{display:flex;align-items:center;gap:20px;flex-wrap:wrap;}
+.pr-torta{width:130px;height:130px;border-radius:50%;flex-shrink:0;}
 @media(max-width:700px){
+  .pr-dos{grid-template-columns:1fr!important;}
   .kpis{grid-template-columns:repeat(2,1fr);}
   .kpi-valor{font-size:16px;}
   .tabs .tab{padding:7px 12px;font-size:11px;}
@@ -123,10 +136,12 @@ tbody tr:hover td:first-child{background:var(--azul-claro);}
     <div class="tab" onclick="mostrarTab('graficos')">📊 Evolutivo</div>
     <div class="tab" onclick="mostrarTab('analitico')">📋 Analítico</div>
     <div class="tab" onclick="mostrarTab('margenes')">💸 Márgenes</div>
+    <div class="tab" onclick="mostrarTab('productos')">🏆 Productos</div>
   </div>
   <div id="tab-graficos" style="display:none"></div>
   <div id="tab-analitico" style="display:none"></div>
   <div id="tab-margenes" style="display:none"></div>
+  <div id="tab-productos" style="display:none"></div>
   <div id="tab-mobile"><div class="loading"><div class="spinner"></div><p>Cargando datos...</p></div></div>
 </div>
 
@@ -194,6 +209,7 @@ window.onload = async function() {
     renderAnalitico();
     renderMobile();
     renderMargenes();
+    renderProductos();
   } catch(e) {
     document.getElementById('tab-graficos').innerHTML =
       `<div style="color:var(--rojo);padding:20px;background:#fff;border-radius:10px">
@@ -203,8 +219,8 @@ window.onload = async function() {
 };
 
 function mostrarTab(t) {
-  ['graficos','analitico','margenes','mobile'].forEach(id=>document.getElementById('tab-'+id).style.display=id===t?'':'none');
-  document.querySelectorAll('.tab').forEach((el,i)=>el.classList.toggle('activo',['mobile','graficos','analitico','margenes'][i]===t));
+  ['graficos','analitico','margenes','productos','mobile'].forEach(id=>document.getElementById('tab-'+id).style.display=id===t?'':'none');
+  document.querySelectorAll('.tab').forEach((el,i)=>el.classList.toggle('activo',['mobile','graficos','analitico','margenes','productos'][i]===t));
 }
 
 // ══ TAB GRÁFICOS ══
@@ -613,6 +629,160 @@ function renderMargenes(mes, cli) {
         <thead><tr><th style="cursor:default">Remito</th><th style="cursor:default">Fecha</th><th style="cursor:default">Cliente</th><th style="cursor:default">Venta bruta</th><th style="cursor:default">Envío</th><th style="cursor:default">Bonif.</th><th style="cursor:default">Comisión</th><th style="cursor:default">Ganancia</th><th style="cursor:default">Margen ini.</th><th style="cursor:default">Margen final</th><th style="cursor:default">Pago</th></tr></thead>
         <tbody>${tbPed}</tbody></table></div>
     </div>`;
+}
+
+// ══ TAB PRODUCTOS ══
+let PR_MESES = [], PR_CLI = 'TODOS', PR_UNI = 'cajas';   // PR_MESES vacío = todos
+const PR_COL = ['#22497A','#c0392b','#c8962a','#2AACE2','#16a34a'];
+const PR_FORMATOS = ['Pomo grande','Bolsa','Individual','Pomo chico'];
+
+// Separa el nombre de BASE en sabor y formato. Unifica los nombres viejos (C.C) con los nuevos (Grs.).
+// Devuelve null para envíos, bonificaciones y todo lo que no es aderezo.
+function prParse(nombre) {
+  const m = String(nombre).toUpperCase().match(/^(.*?)\s*[–-]\s*(BOLSA|POMO|\d+\s*UNIDADES)(.*)$/);
+  if (!m) return null;
+  const sabor = m[1].replace(/^ADEREZO\s+/,'').replace(/^S\/QUESO\s+/,'').replace(/^SALSA Q\.\s*/,'').trim();
+  let formato = 'Individual';
+  if (m[2] === 'BOLSA') formato = 'Bolsa';
+  else if (m[2] === 'POMO') formato = parseInt((m[3].match(/\d+/)||[500])[0]) >= 400 ? 'Pomo grande' : 'Pomo chico';
+  const lindo = sabor.charAt(0) + sabor.slice(1).toLowerCase().replace(/\bbc\b/,'BC');
+  return { sabor: lindo, formato: formato, prod: lindo + ' · ' + formato.toLowerCase() };
+}
+function prEsc(t) { return String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'); }
+function prMes(m) {
+  if (m === 'TODOS') PR_MESES = [];
+  else if (m === 'ULT3') PR_MESES = prListaMeses().slice(-3);
+  else PR_MESES = PR_MESES.indexOf(m) >= 0 ? PR_MESES.filter(x=>x!==m) : PR_MESES.concat(m);
+  renderProductos();
+}
+function prCli(c) { PR_CLI = c; renderProductos(); }
+function prUni(u) { PR_UNI = u; renderProductos(); }
+function prLineas() {
+  return (D.ventasDetalle || []).map(r => {
+    const p = prParse(r[2]);
+    return p ? Object.assign({mes:r[0], cliente:r[1]||'(sin cliente)', cajas:r[3], monto:r[4]}, p) : null;
+  }).filter(Boolean);
+}
+function prListaMeses() {
+  return Array.from(new Set(prLineas().map(l=>l.mes).filter(Boolean)))
+    .sort((a,b)=>{const [ya,ma]=a.split(' ').map(Number), [yb,mb]=b.split(' ').map(Number); return ya-yb || ma-mb;});
+}
+function prSuma(arr, campo) {
+  const o = {};
+  arr.forEach(l => { o[l[campo]] = (o[l[campo]]||0) + l[PR_UNI]; });
+  return Object.entries(o).sort((a,b)=>b[1]-a[1]);
+}
+function prVal(v) { return PR_UNI === 'monto' ? pf(v) : Math.round(v).toLocaleString('es-AR') + ' cj'; }
+function prPct(v, t) { return t > 0 ? Math.round(v/t*100) + '%' : '0%'; }
+function prBarras(lista, total) {
+  const max = lista.length ? lista[0][1] : 1;
+  return lista.slice(0,5).map(([n,v],i)=>`<div class="pr-fila">
+    <div class="pr-txt"><span>${i+1}. ${prEsc(n)}</span><strong>${prVal(v)} · ${prPct(v,total)}</strong></div>
+    <div class="pr-riel"><div style="width:${Math.max(v/max*100,2)}%"></div></div></div>`).join('');
+}
+function prSeccion(titulo, cuerpo) {
+  return `<div class="seccion"><div class="seccion-titulo">${titulo}</div>${cuerpo}</div>`;
+}
+
+function renderProductos() {
+  const cont = document.getElementById('tab-productos');
+  const todas = prLineas();
+  if (!todas.length) {
+    cont.innerHTML = prSeccion('🏆 Productos', '<p style="font-size:13px;color:var(--gris)">Todavía no llega el detalle por producto. Falta publicar la nueva versión del script.</p>');
+    return;
+  }
+  const meses = prListaMeses();
+  const clientes = Array.from(new Set(todas.map(l=>l.cliente))).sort((a,b)=>a.localeCompare(b));
+  if (PR_CLI !== 'TODOS' && clientes.indexOf(PR_CLI) < 0) PR_CLI = 'TODOS';
+  const delCli = todas.filter(l => PR_CLI==='TODOS' || l.cliente===PR_CLI);
+  const f = delCli.filter(l => !PR_MESES.length || PR_MESES.indexOf(l.mes) >= 0);
+
+  const chip = (txt, val, on) => `<button class="pr-chip ${on?'on':''}" onclick="prMes('${val}')">${txt}</button>`;
+  const ult3 = meses.slice(-3);
+  const filtros = `
+    <div class="filtro-mes"><label>Cliente:</label>
+      <select onchange="prCli(this.value)" style="max-width:100%"><option value="TODOS">Todos</option>${clientes.map(c=>`<option value="${prEsc(c)}" ${c===PR_CLI?'selected':''}>${prEsc(c)}</option>`).join('')}</select>
+      <button class="pr-chip ${PR_UNI==='cajas'?'on':''}" onclick="prUni('cajas')">Cajas</button>
+      <button class="pr-chip ${PR_UNI==='monto'?'on':''}" onclick="prUni('monto')">$</button>
+    </div>
+    <div class="pr-chips">
+      ${chip('Todos','TODOS',!PR_MESES.length)}
+      ${chip('Últimos 3','ULT3',PR_MESES.length===ult3.length && ult3.every(m=>PR_MESES.indexOf(m)>=0))}
+      ${meses.slice().reverse().map(m=>chip(fml(m), m, PR_MESES.indexOf(m)>=0)).join('')}
+    </div>`;
+
+  if (!f.length) { cont.innerHTML = filtros + prSeccion('Sin ventas', '<p style="font-size:13px">No hay ventas con ese filtro.</p>'); return; }
+
+  const total = f.reduce((a,l)=>a+l[PR_UNI],0);
+  const sabores = prSuma(f,'sabor'), prods = prSuma(f,'prod'), formatos = prSuma(f,'formato');
+
+  const card = (l,v,c) => `<div class="mobile-card"><div class="mobile-card-label">${l}</div><div class="mobile-card-valor" style="font-size:18px">${v}</div><div class="mobile-card-comp">${c}</div></div>`;
+  const resumen = `<div class="mobile-grid" style="margin-bottom:18px">
+    ${card('📦 Cajas', Math.round(f.reduce((a,l)=>a+l.cajas,0)).toLocaleString('es-AR'), 'en el filtro')}
+    ${card('💰 Vendido', pf(f.reduce((a,l)=>a+l.monto,0)), 'solo productos')}
+    ${card('🥇 Sabor estrella', prEsc(sabores[0][0]), prPct(sabores[0][1],total)+' del total')}
+    ${card('📐 Formato estrella', prEsc(formatos[0][0]), prPct(formatos[0][1],total)+' del total')}
+  </div>`;
+
+  // torta por formato (color fijo por formato)
+  const colF = n => PR_COL[PR_FORMATOS.indexOf(n)];
+  let acum = 0;
+  const tramos = formatos.map(([n,v])=>{ const ini=acum; acum+=v/total*100; return `${colF(n)} ${ini}% ${acum}%`; }).join(',');
+  const torta = `<div class="pr-torta-wrap"><div class="pr-torta" style="background:conic-gradient(${tramos})"></div>
+    <div>${formatos.map(([n,v])=>`<div class="leyenda-item" style="font-size:12px;margin-bottom:6px"><span class="leyenda-dot" style="background:${colF(n)}"></span>${n}: <strong>${prPct(v,total)}</strong>&nbsp;(${prVal(v)})</div>`).join('')}</div></div>`;
+
+  // cuadro sabor x formato
+  const cel = {};
+  f.forEach(l => { const k=l.sabor+'|'+l.formato; cel[k]=(cel[k]||0)+l[PR_UNI]; });
+  const maxCel = Math.max(...Object.values(cel));
+  const corto = v => PR_UNI==='monto' ? pk(v) : Math.round(v);
+  const cuadro = `<div class="tabla-wrap"><table><thead><tr><th>Sabor</th>${PR_FORMATOS.map(x=>`<th>${x}</th>`).join('')}<th>Total</th></tr></thead><tbody>
+    ${sabores.map(([s,t])=>`<tr><td>${prEsc(s)}</td>${PR_FORMATOS.map(x=>{const v=cel[s+'|'+x]||0; const a=v?0.08+0.82*v/maxCel:0;
+      return `<td style="background:rgba(34,73,122,${a.toFixed(2)});color:${a>0.45?'#fff':'inherit'}">${v?corto(v):'<span class="td-cero">--</span>'}</td>`;}).join('')}<td class="td-val">${corto(t)}</td></tr>`).join('')}
+    </tbody></table></div>`;
+
+  // evolución mensual de los 5 sabores principales
+  const mesesG = (PR_MESES.length ? meses.filter(m=>PR_MESES.indexOf(m)>=0) : meses).slice(-12);
+  const top = sabores.slice(0,5).map(x=>x[0]);
+  const series = top.map(s => mesesG.map(m => f.filter(l=>l.sabor===s && l.mes===m).reduce((a,l)=>a+l[PR_UNI],0)));
+  let evol = '<p style="font-size:13px;color:var(--gris)">Elegí 2 meses o más para ver la evolución.</p>';
+  if (mesesG.length > 1) {
+    const max = Math.max(1, ...series.flat()), W = 340, H = 190;
+    const x = i => 40 + i*(W-60)/(mesesG.length-1), y = v => 10 + (1-v/max)*(H-40);
+    evol = `<div class="leyenda">${top.map((s,i)=>`<span class="leyenda-item"><span class="leyenda-dot" style="background:${PR_COL[i]}"></span>${prEsc(s)}</span>`).join('')}</div>
+      <div><svg viewBox="0 0 ${W} ${H}" style="display:block;width:100%;max-width:760px;font-size:9px">
+      ${[0,0.5,1].map(q=>`<line x1="40" x2="${W-20}" y1="${y(max*q)}" y2="${y(max*q)}" stroke="#d8e2f0"/><text x="34" y="${y(max*q)+3}" text-anchor="end" fill="#6b7a99">${corto(max*q)||0}</text>`).join('')}
+      ${mesesG.map((m,i)=>`<text x="${x(i)}" y="${H-8}" text-anchor="middle" fill="#6b7a99">${fml(m).split(' ')[0]}${mesesG.length>6?'':' '+m.slice(2,4)}</text>`).join('')}
+      ${series.map((s,i)=>`<polyline fill="none" stroke="${PR_COL[i]}" stroke-width="2" points="${s.map((v,j)=>x(j)+','+y(v)).join(' ')}"/>${s.map((v,j)=>`<circle cx="${x(j)}" cy="${y(v)}" r="3" fill="${PR_COL[i]}"><title>${prEsc(top[i])} ${fml(mesesG[j])}: ${prVal(v)}</title></circle>`).join('')}`).join('')}
+      </svg></div>`;
+  }
+
+  // lo que este cliente nunca llevó (sobre toda su historia)
+  let falta = '<p style="font-size:13px;color:var(--gris)">Elegí un cliente arriba para ver qué productos fuertes nunca te compró.</p>';
+  if (PR_CLI !== 'TODOS') {
+    const tiene = new Set(delCli.map(l=>l.prod));
+    const ofrecer = prSuma(todas,'prod').filter(([p])=>!tiene.has(p)).slice(0,5).map(x=>x[0]);
+    if (ofrecer.length) {
+      const cli = (D.clientes||[]).find(c=>c.nombre.trim()===PR_CLI);
+      const tel = cli ? normTel(cli.telefono) : null;
+      const msg = encodeURIComponent(`Hola ${PR_CLI.split(' ')[0]}, cómo estás? Quería ofrecerte estos productos que todavía no probaste: ${ofrecer.join(', ').replace(/ · /g,' en ').toLowerCase()}. Si te interesa alguno, lo sumo a tu próximo pedido. Saludos, Gonzi`);
+      falta = `<ul style="font-size:13px;margin:0 0 12px 18px">${ofrecer.map(p=>`<li>${prEsc(p)}</li>`).join('')}</ul>` +
+        (tel ? `<button class="btn-wa" onclick="window.open('https://wa.me/${tel}?text=${msg.replace(/'/g,'%27')}','_blank')">📱 Ofrecer por WhatsApp</button>` : '<span style="font-size:11px;color:var(--gris)">sin teléfono</span>');
+    } else falta = '<p style="font-size:13px">Ya te compró todo 👏</p>';
+  }
+
+  // lo que menos sale en el período
+  const vendido = Object.fromEntries(prods);
+  const menos = Array.from(new Set(todas.map(l=>l.prod))).map(p=>[p, vendido[p]||0]).sort((a,b)=>a[1]-b[1]).slice(0,8);
+  const cola = `<div class="tabla-wrap"><table><tbody>${menos.map(([p,v])=>`<tr><td>${prEsc(p)}</td><td class="${v?'td-val':'td-cero'}">${v?prVal(v):'sin ventas'}</td></tr>`).join('')}</tbody></table></div>`;
+
+  cont.innerHTML = filtros + resumen +
+    `<div class="pr-dos">${prSeccion('🌶️ Top 5 sabores', prBarras(sabores,total))}${prSeccion('🏆 Top 5 productos', prBarras(prods,total))}</div>` +
+    prSeccion('📐 Reparto por formato', torta) +
+    prSeccion('🧩 Sabor × formato', cuadro) +
+    prSeccion('📈 Evolución · top 5 sabores', evol) +
+    (PR_CLI !== 'TODOS' ? prSeccion('💡 Para ofrecerle', falta) : prSeccion('💡 Qué no te compra cada cliente', falta)) +
+    (PR_CLI === 'TODOS' ? prSeccion('🐢 Lo que menos sale', cola) : '');
 }
 
 // ══ HELPERS ══
